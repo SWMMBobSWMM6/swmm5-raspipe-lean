@@ -1,1 +1,4 @@
 .lake/
+crosscheck/node_tail/work/
+crosscheck/c_vs_lean/harness
+__pycache__/

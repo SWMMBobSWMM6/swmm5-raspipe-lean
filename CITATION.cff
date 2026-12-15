@@ -17,7 +17,7 @@ abstract: >-
   (Anthropic) under the author's direction; see the README's AI use section.
 repository-code: "https://github.com/SWMMBobSWMM6/swmm5-raspipe-lean"
 license: MIT
-version: "1.0.0"
+version: "1.0.1"
 date-released: "2026-12-15"
 keywords:
   - SWMM5

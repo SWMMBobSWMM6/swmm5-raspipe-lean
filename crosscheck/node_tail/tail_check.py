@@ -7,6 +7,9 @@ runs HEC's EXTRAN 1 deck (hecras/decks/p06_pa.inp, RASPIPE_PRESSURE_AREA 12.566)
 with ALLOW_PONDING YES and a ponded area of 1000 ft2 at every junction. For each
 manhole cell it prints the plan area just below the last table point (the rim)
 and the slope the table uses above it.
+
+It works on the code before the fix (build 239a0d3a930f, tail_output.txt) and
+after it (swmm5-raspipe #3, tail_output_fixed.txt), and says which one it found.
 """
 import os, shutil, subprocess, sys
 REPO = sys.argv[1]
@@ -16,10 +19,14 @@ os.makedirs(WORK, exist_ok=True)
 shutil.copytree(os.path.join(REPO, 'src'), os.path.join(WORK, 'src'))
 sd = os.path.join(WORK, 'src', 'solver')
 p = os.path.join(sd, 'raspipe.c'); s = open(p).read()
-old = "    tabSplit(t, c->canPond ? Node[i].pondedArea : TFLOOD);\n    free(e);"
-assert old in s
-s = s.replace(old, """    tabSplit(t, c->canPond ? Node[i].pondedArea : TFLOOD);
-    if (c->canPond && RasPipePressArea > 0.0 && t->n > 2)
+call = None
+for c in ("    tabSplit(t, c->canPond ? Node[i].pondedArea : TFLOOD);\n", "    tabSplit(t, tail);\n"):
+    if c + "    free(e);" in s:
+        call = c
+assert call, 'buildNodeTable has neither form of the tail'
+print('code:', 'before the fix' if 'canPond' in call else 'with the fix (swmm5-raspipe #3)')
+old = call + "    free(e);"
+s = s.replace(old, call + """    if (c->canPond && RasPipePressArea > 0.0 && t->n > 2)
         fprintf(stderr, "NODETAB %s %.3f %.3f %.4f %.4f %.3f %.3f\\n", Node[i].ID, Node[i].pondedArea,
             RasPipePressArea * bar, crown, t->e[t->n-1],
             (t->v[t->n-1] - t->v[t->n-2]) / (t->e[t->n-1] - t->e[t->n-2]), t->t1[t->n-1] - t->t2[t->n-1]);
