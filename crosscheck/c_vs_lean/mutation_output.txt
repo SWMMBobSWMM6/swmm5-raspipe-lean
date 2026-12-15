@@ -1,0 +1,8 @@
+mutation: s/if (d > 0.0) up += d; else dn -= d;/if (d >= 0.0) up += d; else dn -= 0.5*d;/
+{'tables': 300, 'table_values': 6740, 'table_bad': 2102, 'queries': 4200, 'find_bad': 0, 'cellv_bad': 1977, 'steps': 300, 'step_bad': 0, 'matrices': 150, 'pivots': 644, 'pivot_bad': 0}
+mutation: s/if (x >= t->e\[m\]) lo = m; else hi = m - 1;/if (x > t->e[m]) lo = m; else hi = m - 1;/
+{'tables': 300, 'table_values': 6740, 'table_bad': 0, 'queries': 4200, 'find_bad': 427, 'cellv_bad': 0, 'steps': 300, 'step_bad': 0, 'matrices': 150, 'pivots': 644, 'pivot_bad': 0}
+mutation: s/else if (2.0 \* dtS > rem) dtS = 0.5 \* rem;/else if (2.0 * dtS > rem) dtS = 0.6 * rem;/
+{'tables': 300, 'table_values': 6740, 'table_bad': 0, 'queries': 4200, 'find_bad': 0, 'cellv_bad': 0, 'steps': 300, 'step_bad': 4, 'matrices': 150, 'pivots': 644, 'pivot_bad': 0}
+mutation: s/D\[k\] -= Lx\[q\] \* yi;/D[k] -= Ux[q] * yi;/
+{'tables': 300, 'table_values': 6740, 'table_bad': 0, 'queries': 4200, 'find_bad': 0, 'cellv_bad': 0, 'steps': 300, 'step_bad': 0, 'matrices': 150, 'pivots': 644, 'pivot_bad': 386}

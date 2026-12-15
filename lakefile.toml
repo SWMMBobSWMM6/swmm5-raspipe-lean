@@ -1,0 +1,5 @@
+name = "RasPipeLean"
+defaultTargets = ["RasPipeLean"]
+
+[[lean_lib]]
+name = "RasPipeLean"

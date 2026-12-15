@@ -1,0 +1,1 @@
+{'tables': 1000, 'table_values': 22372, 'table_bad': 0, 'queries': 14000, 'find_bad': 0, 'cellv_bad': 0, 'steps': 1000, 'step_bad': 0, 'matrices': 500, 'pivots': 2271, 'pivot_bad': 0}

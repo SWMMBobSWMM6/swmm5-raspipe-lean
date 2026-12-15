@@ -1,0 +1,43 @@
+name: Lean proofs
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  proofs:
+    name: Build and audit (pinned toolchain)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build every stage
+        run: lake build
+      - name: No sorry or admit in the sources
+        run: |
+          if grep -rnwE "sorry|admit" RasPipeLean; then
+            echo "Found sorry/admit"; exit 1
+          fi
+      - name: Axiom audit (standard axioms only)
+        run: |
+          lake env lean Audit.lean | tee audit.txt
+          python3 scripts/check_axioms.py audit.txt
+
+  stable:
+    name: Try latest stable Lean (informational)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build on leanprover/lean4:v4.37.0
+        run: |
+          echo "leanprover/lean4:v4.37.0" > lean-toolchain
+          lake build

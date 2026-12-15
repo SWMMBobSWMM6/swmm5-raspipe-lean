@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+type: software
+title: "swmm5-raspipe-lean: Lean 4 proofs about the SWMM5 RASPIPE pipe solver code"
+authors:
+  - family-names: Dickinson
+    given-names: Robert
+abstract: >-
+  Machine-checked Lean 4 models of the functions in src/solver/raspipe.c of
+  SWMM5 RASPIPE (engine 1.3, build 239a0d3a930f), the EPA SWMM 5.2.4 fork that
+  routes pipes with a port of the HEC-RAS pipe network method: the volume table
+  split, the table search, the face flow law, matrix assembly and pivots, the
+  comparison principle and uniqueness of cell volumes, the volume ledger, the
+  pipe step loop and the backtrack. Four of the models are run against the
+  compiled C (39,643 values, no disagreement). Two findings about what
+  the report says and one about storage in ponding manholes. Built with Claude
+  (Anthropic) under the author's direction; see the README's AI use section.
+repository-code: "https://github.com/SWMMBobSWMM6/swmm5-raspipe-lean"
+license: MIT
+version: "1.0.0"
+date-released: "2026-12-15"
+keywords:
+  - SWMM5
+  - HEC-RAS
+  - pipe networks
+  - Lean 4
+  - formal verification
+  - differential testing
