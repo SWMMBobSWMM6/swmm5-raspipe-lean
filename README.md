@@ -19,7 +19,7 @@ Cross-checks (need a clone of swmm5-raspipe beside this folder, and gcc):
 cd crosscheck/c_vs_lean && ./extract.sh ../../../swmm5-raspipe/src/solver/raspipe.c
 gcc -O0 -ffp-contract=off -o harness harness.c -lm && python3 run_compare.py 1000 && ./mutate.sh
 python3 crosscheck/booking/booking_check.py ../swmm5-raspipe
-python3 crosscheck/node_tail/tail_check.py ../swmm5-raspipe
+python3 crosscheck/node_tail/tail_check.py ../swmm5-raspipe   # code before or after the F2 fix; it says which
 python3 crosscheck/figure.py
 ```
 
@@ -44,13 +44,15 @@ GitHub Actions (`.github/workflows/lean.yml`) rebuilds every stage on the pinned
 
 ## Findings
 
-| # | Finding | Kind | Evidence |
-|---|---|---|---|
-| F1 | SWMM's flow routing continuity error for a RASPIPE run is not the solver's error: it is a booking term, `dt_N/2 (Q_N + F_N) - dt_1/2 q_0` plus a drift when the routing step changes | Proved identity; measured on 39 runs | `swmm_report_gap`; `crosscheck/booking`: all 39 RASPIPE decks match to 9.8e-7 ft³ |
-| F2 | A manhole cell that can pond stops counting `RASPIPE_PRESSURE_AREA` storage above its last table point | Proved from the code; shown on EXTRAN 1 | `tail_storage_gap`; `crosscheck/node_tail`: 8 manholes, slope 1000 ft² above the rim where 1012.566 ft² was meant |
-| F3 | "Largest volume residual" in the RASPIPE report includes solves that were thrown away | Code reading; shown on a test deck | `tests/v/f2.inp` reports 3,794 ft³ with no step left unsolved and a ledger of 1.3e-6 ft³ |
+| # | Finding | Kind | Evidence | Status |
+|---|---|---|---|---|
+| F1 | SWMM's flow routing continuity error for a RASPIPE run is not the solver's error: it is a booking term, `dt_N/2 (Q_N + F_N) - dt_1/2 q_0` plus a drift when the routing step changes | Proved identity; measured on 39 runs | `swmm_report_gap`; `crosscheck/booking`: all 39 RASPIPE decks match to 9.8e-7 ft³ | Not changed; RP-22 in the RASPIPE register |
+| F2 | A manhole cell that can pond stops counting `RASPIPE_PRESSURE_AREA` storage above its last table point | Proved from the code; shown on EXTRAN 1 | `tail_storage_gap`; `crosscheck/node_tail`: 8 manholes, slope 1000 ft² above the rim where 1012.566 ft² was meant | Fixed ([#3](https://github.com/SWMMBobSWMM6/swmm5-raspipe/pull/3), merged), RP-20 |
+| F3 | "Largest volume residual" in the RASPIPE report includes solves that were thrown away | Code reading; shown on a test deck | `tests/v/f2.inp` reports 3,794 ft³ with no step left unsolved and a ledger of 1.3e-6 ft³ | Fixed ([#4](https://github.com/SWMMBobSWMM6/swmm5-raspipe/pull/4), merged), RP-21 |
 
-None of these changes a computed level or flow. F1 and F3 are about what the report says; F2 is a small inconsistency in storage that appears only with `ALLOW_PONDING YES`, a ponded area and `RASPIPE_PRESSURE_AREA > 0`.
+F1 and F3 are about what the report says, and change no computed level or flow. F2 is an inconsistency in storage that appears only with `ALLOW_PONDING YES`, a ponded area and `RASPIPE_PRESSURE_AREA > 0`; on EXTRAN 1 with 1000 ft² (92.9 m²) of ponding its fix moves the peak head at node 80408 by 0.013 ft (4 mm), and the head at any one moment by at most 0.31 ft (0.096 m).
+
+The proofs model build `239a0d3a930f`, the code before the fixes, and the line numbers below are that build's. Bob merged the fixes for F2 and F3 into swmm5-raspipe on December 15, 2026. The release that carries them, app 1.4.1 with engine 1.3.1, is [#5](https://github.com/SWMMBobSWMM6/swmm5-raspipe/pull/5).
 
 **F1: SWMM's continuity report books RASPIPE's flows differently.** SWMM's `routing_execute` books each step's flows for half the new step at its start and half at its end:
 
@@ -70,7 +72,7 @@ That is right for a flow that is a value at an instant. RASPIPE integrates later
         if (!Cell[i].canPond && FloodV[i] > 0.0) Node[i].overflow = FloodV[i] / dt;        // line 2323
 ```
 
-`swmm_report_gap` proves SWMM's residual (booked inflow plus initial storage, minus booked outflow, flooding and final storage) equals the solver's ledger residual plus `dt_N/2 (Q_N + F_N) - dt_1/2 q_0 + Σ_k (Q_k + F_k)(dt_k - dt_{k+1})/2`. With a fixed step the last term is zero (`drift_fixed`). Every deck here starts with no lateral inflow, so the `q_0` term is proved but not exercised; the drift term is exercised by `d60` and `dd`, whose routing step varies. `crosscheck/booking/booking_check.py` adds two prints to the engine (SWMM's booked totals; each step's length, outflow and flood rate) and runs every RASPIPE deck in `tests/v` and `hecras/decks`: the identity holds in all 39 runs to within 9.8e-7 ft³. On `tests/v/w1.inp` (a steady 5 cfs through two pipes, 5 s steps) the run ends with 5 cfs (0.142 m³/s) leaving the outfall, so SWMM books 12.5 ft³ (0.354 m³) that never moved and prints a continuity error of 0.033 %; the solver's own ledger closes to 6.0e-5 ft³. On HEC's EXTRAN decks the same term is a few ft³ against far larger inflow volumes, so their reports round to 0.000 %. Ways to remove it: hand SWMM the end-of-step flows it expects, or book SWMM's totals from the solver's ledger.
+`swmm_report_gap` proves SWMM's residual (booked inflow plus initial storage, minus booked outflow, flooding and final storage) equals the solver's ledger residual plus `dt_N/2 (Q_N + F_N) - dt_1/2 q_0 + Σ_k (Q_k + F_k)(dt_k - dt_{k+1})/2`. With a fixed step the last term is zero (`drift_fixed`). Every deck here starts with no lateral inflow, so the `q_0` term is proved but not exercised; the drift term is exercised by `d60` and `dd`, whose routing step varies. `crosscheck/booking/booking_check.py` adds two prints to the engine (SWMM's booked totals; each step's length, outflow and flood rate) and runs every RASPIPE deck in `tests/v` and `hecras/decks`: the identity holds in all 39 runs to within 9.8e-7 ft³. On `tests/v/w1.inp` (a steady 5 cfs through two pipes, 5 s steps) the run ends with 5 cfs (0.142 m³/s) leaving the outfall, so SWMM books 12.5 ft³ (0.354 m³) that never moved and prints a continuity error of 0.033 %; the solver's own ledger closes to 6.0e-5 ft³. On HEC's EXTRAN decks the same term is a few ft³ against far larger inflow volumes, so their reports round to 0.000 %. Ways to remove it: hand SWMM the end-of-step flows it expects, or book SWMM's totals from the solver's ledger. The fixes do not change it; the RASPIPE defect register carries it as RP-22.
 
 **F2: a ponding manhole loses its pressure storage above its last table point.** `buildNodeTable` adds the storage at each table point and then gives `tabSplit` the ponded area alone as the slope above the last point:
 
@@ -81,7 +83,15 @@ That is right for a flow that is a value at an instant. RASPIPE integrates later
     tabSplit(t, c->canPond ? Node[i].pondedArea : TFLOOD);                                 // line 1371
 ```
 
-A pipe cell's tail does include it (`tabSplit(t, RasPipePressArea * p->barrels)`, line 1395). `tail_storage_gap` proves the missing volume above the last point is exactly `P · bar · (η - e[n-1])`, and `tail_no_gap_below` that nothing changes below it. `crosscheck/node_tail/tail_check.py` runs HEC's EXTRAN 1 deck with `RASPIPE_PRESSURE_AREA 12.566`, `ALLOW_PONDING YES` and 1000 ft² (92.9 m²) of ponded area at every junction: all 8 manholes that borrow pipe pieces have a plan area of 25.132 ft² just below the rim and 1000 ft² above it, where 1012.566 ft² was meant. For a manhole that cannot pond the tail is `TFLOOD = 1e7 ft²` and the missing 12.566 ft² is a relative 1e-6. The fix is one line: pass `pondedArea + RasPipePressArea * bar` (or `TFLOOD + RasPipePressArea * bar`).
+A pipe cell's tail does include it (`tabSplit(t, RasPipePressArea * p->barrels)`, line 1395). `tail_storage_gap` proves the missing volume above the last point is exactly `P · bar · (η - e[n-1])`, and `tail_no_gap_below` that nothing changes below it. `crosscheck/node_tail/tail_check.py` runs HEC's EXTRAN 1 deck with `RASPIPE_PRESSURE_AREA 12.566`, `ALLOW_PONDING YES` and 1000 ft² (92.9 m²) of ponded area at every junction: all 8 manholes that borrow pipe pieces have a plan area of 25.132 ft² just below the rim and 1000 ft² above it, where 1012.566 ft² was meant. For a manhole that cannot pond the tail is `TFLOOD = 1e7 ft²` and the missing 12.566 ft² is a relative 1e-6. **Fixed** ([#3](https://github.com/SWMMBobSWMM6/swmm5-raspipe/pull/3)). The tail now has the slope the table was built with:
+
+```c
+    tail = c->canPond ? Node[i].pondedArea : TFLOOD;
+    if (RasPipePressArea > 0.0) tail += RasPipePressArea * bar;
+    tabSplit(t, tail);
+```
+
+Run on the fixed code, the same check gives 1012.566 ft² (94.07 m²) above the rim at all 8 manholes (`crosscheck/node_tail/tail_output_fixed.txt`). On the 63 decks in the swmm5-raspipe repository, none of which ponds, 58 `.out` files are unchanged byte for byte and the other 5 differ only in flooding rate, by less than 1e-6 cfs.
 
 **F3: the "Largest volume residual" counts thrown-away solves.** `nestedNewton` records its residual whether or not the solve converged. An unconverged solve is retried, after `trimDemand` or in the next trial of the same step, and the step counts as unsolved only if its last solve fails (lines 2057-2066, 2110):
 
@@ -90,9 +100,11 @@ A pipe cell's tail does include it (`tabSplit(t, RasPipePressArea * p->barrels)`
     MaxRes = MAX(MaxRes, rmax);                            // line 836
 ```
 
-On `tests/v/f2.inp` (a stress deck with the Courant control off) the report reads "Largest volume residual . 3.794e+03 ft3" (107 m³), with 315 unconverged nested solves, no step left unsolved, and a ledger of 1.3e-6 ft³. The volume the run kept was never that far out. The fix is to record `rmax` only when `done`, and report the unconverged ones separately.
+On `tests/v/f2.inp` (a stress deck with the Courant control off) the report reads "Largest volume residual . 3.794e+03 ft3" (107 m³), with 315 unconverged nested solves, no step left unsolved, and a ledger of 1.3e-6 ft³. The volume the run kept was never that far out.
 
-**A comment to correct.** `plainNewton` says "The solution of the system is unique, so any iterate that closes the volume balance is the answer" (line 682). `volumes_unique` proves the cell volumes are unique for the code's face law, so accepting any closing iterate is right. The levels are unique only where tables strictly increase; in a full pipe cell with a flat table they are not, which the `SEALAREA` comment at lines 804-806 says.
+**Fixed** ([#4](https://github.com/SWMMBobSWMM6/swmm5-raspipe/pull/4)). Each solve records its residual in `LastRes`, and `advance` folds into `MaxRes` only the residual of the solve whose levels the step keeps; the worst unconverged solve gets its own report line. On `f2.inp` the report now reads "Largest volume residual . 3.400e-07 ft3" and "Worst unconverged solve . 3.794e+03 ft3". No `.out` file changed on any of the 63 decks.
+
+**A comment to correct.** `plainNewton` says "The solution of the system is unique, so any iterate that closes the volume balance is the answer" (line 682). `volumes_unique` proves the cell volumes are unique for the code's face law, so accepting any closing iterate is right. The levels are unique only where tables strictly increase; in a full pipe cell with a flat table they are not, which the `SEALAREA` comment at lines 804-806 says. The comment is unchanged.
 
 ## Cross-check: the Lean models against the compiled C
 
@@ -117,6 +129,7 @@ Left: Finding F1 on all 39 RASPIPE decks. Right: the 2,271 pivots that RASPIPE's
 - Rationals, not IEEE doubles. Rounding, the tiny-pivot cut of line 584, the `1e-6` loop test of `advanceAll` and the floating `fabs`/`sqrt` are not modelled. Square roots enter as numbers with their defining property.
 - Not proved: that the nested Newton converges or ends (Stage 6 proves only that an outer iterate never overshoots), that a solution exists, the trial loop's convergence test, `faceOpen`, `faceSecant`, `limitPumps`, `trimDemand`, the critical-flow cap, culverts, pumps and regulators (`faceOther`), `projectStages`, the warm up, quality routing, and the table building itself (`buildPipeTable`, `pieceV`, the geometry tables). Their outputs enter the theorems only through hypotheses (`a, b ≥ 0`, sorted break points, nonnegative tail, first volume 0).
 - F1 is measured on the decks in the swmm5-raspipe repository; F2 on one deck with ponding added. No field data.
+- The theorems describe build `239a0d3a930f`. The fixes are checked by running the engine (above), not by new theorems.
 - `raspipe.c` was written by the same AI that wrote these proofs. The proofs are checked by the Lean kernel and the cross-checks by running the C, but the choice of what to model, and the reading of the code behind each model, have not been checked by a person.
 
 ## Layout
@@ -128,14 +141,14 @@ RasPipeLean/S1_TabSplit .. S10_Findings   the ten stages above
 Audit.lean                           axiom audit
 crosscheck/c_vs_lean/                extracted C, harness, Lean runner, comparison, mutation control
 crosscheck/booking/                  Finding F1 on every RASPIPE deck
-crosscheck/node_tail/                Finding F2 on EXTRAN 1 with ponding
+crosscheck/node_tail/                Finding F2 on EXTRAN 1 with ponding, before and after the fix
 crosscheck/figure.py                 docs/figure.png
 docs/build_findings.js               builds docs/RASPIPE-Lean-Findings.docx from the cross-check outputs
 ```
 
 ## AI use
 
-Built with Claude, Anthropic's AI model, in December 2026, under the direction of Robert (Bob) Dickinson, who asked for a Lean proof of the SWMM5 RASPIPE code after the one of HEC's published method. Responsibility for the work is his. Claude chose the functions and theorems, wrote all the Lean, the C harness, the Python cross-checks and this text, and found the three findings. The proofs are checked by the Lean kernel; the cross-check numbers come from running the code. `raspipe.c` itself was also written by Claude (November 2026), so code and proofs share an author; the mechanical checks are what keeps that from being self-grading. None of the findings has been fixed in swmm5-raspipe yet.
+Built with Claude, Anthropic's AI model, in December 2026, under the direction of Robert (Bob) Dickinson, who asked for a Lean proof of the SWMM5 RASPIPE code after the one of HEC's published method. Responsibility for the work is his. Claude chose the functions and theorems, wrote all the Lean, the C harness, the Python cross-checks and this text, and found the three findings. The proofs are checked by the Lean kernel; the cross-check numbers come from running the code. `raspipe.c` itself was also written by Claude (November 2026), so code and proofs share an author; the mechanical checks are what keeps that from being self-grading. Claude also wrote the fixes for F2 and F3 and the tests behind them; Bob merged them into swmm5-raspipe on December 15, 2026 (#3 and #4; the 1.4.1 release is #5). F1 and the `plainNewton` comment are unchanged.
 
 ## License
 
